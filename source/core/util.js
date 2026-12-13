@@ -90,12 +90,18 @@ export function formatPicUrl(url) {
   let t = String(url || '').trim();
   if (!t) return '';
   if (t.startsWith('//')) t = 'https:' + t;
+  /* 阿里图床（淘宝/天猫/1688）：原图是「…!!卖家ID-0-xxx.jpg」，后面追加的 _.webp / _sum.jpg / _b.jpg /
+     _460x460q90.jpg_.webp 都是派生图后缀。截到第一个图片扩展名为止，保留扩展名（去掉就 404） */
+  if (/\.alicdn\.com\//i.test(t)) {
+    const m = t.match(/^(.*?\.(?:jpe?g|png|webp|gif))_[^/]*$/i);
+    if (m) return m[1];
+  }
   t = t.replace(/_q\d+\.jpg_\.webp$/i, '')
     .replace(/_q\d+\.jpg$/i, '')
     .replace(/_\d+x\d+q\d+\.jpg$/i, '')
     .replace(/_\d+x\d+\.jpg$/i, '')
     .replace(/_\d+x\d+\.(jpg|png|webp)$/i, '')
-    .replace(/\.(jpg|png|webp)_\.webp$/i, '');
+    .replace(/\.(jpg|png|webp)_\.webp$/i, '.$1');
   return t;
 }
 

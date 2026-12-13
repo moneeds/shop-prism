@@ -30,6 +30,29 @@ async function pageVal(path) {
   }
 }
 
+/** 页面数据里的主图列表（各版本字段名不同，逐个试；只收图片 URL 字符串） */
+async function galleryFromData() {
+  const paths = [
+    'context.result.data.gallery.fields',
+    'context.result.data.mainPicture.fields',
+    'context.result.global.globalData.images',
+    '__INIT_DATA__.globalData.images'
+  ];
+  for (const p of paths) {
+    const v = await pageVal(p);
+    if (!v || typeof v !== 'object') continue;
+    const lists = Array.isArray(v) ? [v]
+      : ['offerImgList', 'mainImage', 'images', 'imageList', 'mainImgs'].map((k) => v[k]).filter(Array.isArray);
+    for (const list of lists) {
+      const urls = list.map((x) => (typeof x === 'string' ? x
+        : x && (x.fullPathImageURI || x.originalImageURI || x.imageURI || x.url || x.src))).filter(Boolean);
+      const out = Array.from(new Set(urls.map(aliPic).filter((u) => /alicdn\.com/i.test(u))));
+      if (out.length) return out;
+    }
+  }
+  return [];
+}
+
 const base = makeAdapter({
   key: 'ali1688',
   label: '1688',
@@ -74,6 +97,21 @@ const base = makeAdapter({
 const orig = base.extract.bind(base);
 base.extract = async function () {
   const r = await orig();
+
+  /* 主图：2026 版 SKU 小图（.item-image-icon）也是 .ant-image-img，通用选择器会把几十张 SKU 图
+     当成主图。先用页面数据里的主图列表，取不到再从 DOM 里剔除 SKU 区域的图 */
+  const dataImgs = await galleryFromData();
+  if (dataImgs.length) {
+    r.images = dataImgs;
+  } else if (r.images.length) {
+    const skuSet = new Set();
+    document.querySelectorAll('.item-image-icon img, [class*="sku"] img').forEach((n) => {
+      const v = aliPic(n.getAttribute('src'));
+      if (v) skuSet.add(v);
+    });
+    const kept = r.images.filter((u) => !skuSet.has(u));
+    if (kept.length) r.images = kept;
+  }
 
   /* 主图兜底：1688 主图常挂 data-lazy-load-src */
   if (!r.images.length) {
